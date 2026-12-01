@@ -17,6 +17,13 @@ export function sliderRange(g: Usable): { min: number; max: number; step: number
   return { min: step, max, step };
 }
 
+// True when the slider has more than one place to go. With one unit left (or
+// one gram), min and max are the same, so there is nothing to choose.
+export function canChooseAmount(g: Usable): boolean {
+  const { min, max } = sliderRange(g);
+  return max > min;
+}
+
 // Where the slider starts: one serving, else one unit, else 100 g, never more than is left.
 export function defaultUseGrams(g: Usable): number {
   const max = g.grams_remaining;
