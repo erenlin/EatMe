@@ -48,6 +48,26 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
+      - name: Install PostgreSQL client
+        run: sudo apt-get install -y postgresql-client
+      - name: Initialize test database schema
+        env:
+          PGPASSWORD: test
+        run: |
+          run_sql() {
+            psql -v ON_ERROR_STOP=1 -U postgres -h localhost -d eatme_test \
+              -c "SET search_path TO kitchen, public;" -f "$1"
+          }
+          run_sql database/schema/01_schema.sql
+          run_sql database/schema/02_indexes.sql
+          run_sql database/schema/04_triggers.sql
+          psql -U postgres -h localhost -d eatme_test \
+            -c "ALTER ROLE postgres IN DATABASE eatme_test SET search_path = kitchen, public;"
+          run_sql database/functions/0_fn_logging/00_fn_logs.sql
+          for f in $(find database/functions -type f -name '*.sql' ! -path '*/0_fn_logging/*' | LC_ALL=C sort); do
+            run_sql "$f"
+          done
+        working-directory: ${{ github.workspace }}
       - run: go vet ./...
       - run: go build ./...
       - run: go test -race -coverprofile=coverage.out ./...
