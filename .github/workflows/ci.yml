@@ -48,8 +48,43 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
+
+      - name: Apply database schema and functions
+        working-directory: .
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: test
+          PGDATABASE: eatme_test
+        run: |
+          set -euo pipefail
+          run() { echo "Applying $1"; psql -X -v ON_ERROR_STOP=1 -f "$1"; }
+
+          # 01_schema.sql ends with an ALTER TYPE that adds an enum value which already
+          # exists, which fails under ON_ERROR_STOP. Drop that line until it is removed
+          # from the file itself.
+          echo "Applying database/schema/01_schema.sql"
+          sed '/^ALTER TYPE table_name ADD VALUE/d' database/schema/01_schema.sql \
+            | psql -X -v ON_ERROR_STOP=1
+
+          run database/schema/02_indexes.sql
+          run database/schema/04_triggers.sql
+
+          # Same as init-local-db.sh: make kitchen the default schema for every new connection.
+          # Some function files (and unqualified table names inside functions) rely on it,
+          # and the Go tests connect as this role too.
+          psql -X -v ON_ERROR_STOP=1 \
+            -c "ALTER ROLE postgres IN DATABASE eatme_test SET search_path = kitchen, public;"
+
+          # Logging first, because every function calls it.
+          run database/functions/0_fn_logging/00_fn_logs.sql
+
+          find database/functions -type f -name '*.sql' ! -path '*/0_fn_logging/*' \
+            | LC_ALL=C sort \
+            | while read -r f; do run "$f"; done
+
       - run: go vet ./...
       - run: go build ./...
-      - run: go test -race -coverprofile=coverage.out ./...
+      - run: go test -race -coverpkg=./... -coverprofile=coverage.out ./...
       - name: Coverage summary
         run: go tool cover -func=coverage.out | tail -1
