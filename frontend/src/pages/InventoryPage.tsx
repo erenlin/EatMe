@@ -460,6 +460,7 @@ function GroceryCard({ grocery, now, busy, onUse, onDelete }: CardProps) {
         itemName={item_name}
         grams={effectiveGrams}
         disabled={busy}
+        label="How much to use"
         onChange={setUseGrams}
       />
 

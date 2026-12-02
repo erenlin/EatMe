@@ -22,3 +22,18 @@
   min-width: 7rem;
   text-align: right;
 }
+
+.use-slider-title {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin: 0.4rem 0 0.1rem;
+}
+.use-slider-hint { font-weight: 400; color: var(--muted); }
+
+/* Shown instead of the slider when only one unit is left. */
+.use-slider-fixed {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin: 0.4rem 0 0.6rem;
+}

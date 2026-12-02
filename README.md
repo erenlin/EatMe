@@ -13,7 +13,7 @@ Developed by Group 4 for the University of Washington's CSE 403 Software Enginee
 
 ## Project Status
 
-EatMe is currently in beta development. The application connects a React frontend, Go HTTP backend, and PostgreSQL database.
+EatMe is in active development. The application connects a React frontend, Go HTTP backend, and PostgreSQL database.
 
 The features below are implemented in the current source code. Their presence does not mean every workflow has been independently verified end to end against the development database.
 
@@ -28,6 +28,7 @@ The features below are implemented in the current source code. Their presence do
 **Grocery Management**
 - View and search current grocery inventory
 - Add previously saved foods to inventory
+- Scan a product barcode to pre-fill the new food form (uses the Open Food Facts public API)
 - Create a new food and add its purchased quantity in one workflow
 - View grocery details, including quantities, storage location, and expiration dates
 - Track remaining quantities by recording food usage
@@ -47,15 +48,15 @@ The features below are implemented in the current source code. Their presence do
 - Add saved foods as recipe ingredients
 - Compare ingredient requirements with recorded grocery quantities
 - Adjust recipe serving multipliers
-- View missing ingredients and copy a shopping list
+- Cook a recipe directly from inventory — EatMe suggests which groceries to use, prioritizing those expiring soonest
+- View a shopping list page for ingredients still needed
 
 **Sharing**
 - View the current user's ID
 - Create sharing permissions using another user's ID
 - View active sharing permissions
 - Revoke existing sharing permissions
-
-The sharing interface currently manages permissions, but the Groceries page does not yet display another user's shared inventory.
+- View shared groceries from other users on the Groceries page
 
 ### Implemented Backend Features
 
@@ -67,9 +68,11 @@ The Go backend provides authenticated HTTP endpoints for:
 | Saved foods | `GET /items`, `POST /items` |
 | Food types | `GET /variants`, `POST /variants` |
 | Inventory | `GET /variants/{id}/instances`, `POST /instances`, `POST /instances/use` |
-| Expiration settings | `GET`, `POST`, and `DELETE /variants/{id}/expiry` |
+| Expiration settings | `GET /variants/{id}/expiry`, `POST /variants/{id}/expiry`, `DELETE /variants/{id}/expiry` |
 | Recipes | `GET /recipes`, `POST /recipes` |
 | Recipe ingredients | `GET /recipes/{id}/ingredients`, `POST /recipes/{id}/ingredients` |
+| Cook recipe | `POST /recipes/cook` |
+| Shopping list | `GET /restock`, `POST /recipes/{id}/restock`, `POST /restock/resolve` |
 | Sharing | `GET /grants`, `POST /grants`, `POST /grants/{id}/revoke` |
 | Health check | `GET /health` |
 
@@ -94,6 +97,42 @@ Saving an item or variant does not automatically add it to a user's inventory. A
 - **Testing:** Vitest, React Testing Library, Go testing tools
 - **Continuous Integration:** GitHub Actions
 - **Version Control and Issue Tracking:** GitHub
+
+## Repository Structure
+
+```
+EatMe/
+├── frontend/               React + TypeScript + Vite application
+│   ├── src/
+│   │   ├── pages/          Full-page route components
+│   │   ├── components/     Reusable UI components
+│   │   ├── services/       Backend API calls and data types
+│   │   ├── styles/         Per-page and per-component CSS
+│   │   └── utils/          Shared helper functions
+│   └── package.json
+├── backend/                Go HTTP API
+│   ├── cmd/server/         Application entry point (main.go)
+│   └── internal/
+│       ├── api/            Route registration and middleware
+│       ├── controller/     Request handlers and response encoding
+│       ├── store/          PostgreSQL data access
+│       ├── domain/         Core domain types
+│       └── config/         Environment configuration
+├── database/
+│   ├── schema/             SQL schema, indexes, and triggers
+│   └── functions/          Stored procedures organized by feature
+│       ├── 0_fn_logging/   Audit logging
+│       ├── A_fn_user/      User management
+│       ├── B_fn_item/      Items and variants
+│       ├── C_fn_instance/  Inventory instances
+│       ├── D_fn_recipe/    Recipes and ingredients
+│       ├── E_fn_cook/      Cook recipe (uses inventory)
+│       └── F_fn_restock/   Shopping list / restock
+├── docs/                   Setup and user documentation
+├── scripts/                Database initialization scripts
+├── compose.local.yaml      Docker Compose for local development
+└── .github/workflows/      GitHub Actions CI configuration
+```
 
 ## Prerequisites
 
@@ -375,13 +414,33 @@ These are **suggested checks**, not a claim that every workflow has already pass
 4. Configure its weight, serving size, storage location, and shelf-life information.
 5. Open the type to view its details and associated inventory entries.
 
+### Barcode Scanning
+
+1. Open **Groceries** and click **+ Add**.
+2. Click the scan button (▦) next to the search field.
+3. Allow camera access when prompted.
+4. Point the camera at a product barcode (EAN-13, UPC-A, etc.).
+5. EatMe looks up the product on Open Food Facts and pre-fills the new food form.
+6. Review and adjust the suggested fields, then click **Add to groceries**.
+
+Barcode scanning requires Chrome 83+ or Safari 17+. If the browser does not support it, a message is shown and manual entry remains available.
+
 ### Recipes
 
 1. Open **Recipes**.
 2. Create a recipe with a name and serving count.
 3. Open the recipe and add ingredients from Saved foods.
 4. Check whether the ingredient availability information matches the groceries recorded in your inventory.
-5. If ingredients are missing, review the shopping list and try **Copy list**.
+5. Click **Cook this** to see which groceries EatMe suggests using (soonest-expiring first).
+6. Review the suggested amounts and click **Cook it** to record the cook.
+7. If ingredients are missing, open **Shopping list** to see what still needs to be restocked.
+
+### Shared Inventory
+
+1. Open **Settings → Sharing**.
+2. Confirm that your user ID is displayed.
+3. If another approved test account is available, have that account share with yours using your user ID.
+4. Return to **Groceries** and use the **Shared with me** toggle to view the other user's groceries.
 
 ### Sharing Permissions
 
@@ -390,8 +449,6 @@ These are **suggested checks**, not a claim that every workflow has already pass
 3. If another approved test account is available, create a sharing permission using that account's user ID.
 4. Verify that the permission appears under **Sharing with**.
 5. Revoke the permission and verify that it is no longer listed as active.
-
-The sharing screen currently manages access permissions, but the main Groceries page does not yet display another user's shared inventory.
 
 For more detailed feature instructions, see the [User Manual](docs/USER_MANUAL.md).
 
@@ -418,9 +475,9 @@ Since that test, the frontend's grocery-management workflow and navigation have 
 
 ## Testing
 
-### Frontend
+### Run All Tests
 
-From the repository root:
+**Frontend** (from the repository root):
 
 ```bash
 cd frontend
@@ -430,16 +487,11 @@ npm test
 npm run build
 ```
 
-These commands perform the following checks:
+- `npm run lint` — ESLint
+- `npm test` — Vitest unit and component tests
+- `npm run build` — TypeScript type-check and Vite production build
 
-- `npm ci` — Install dependencies from the lockfile.
-- `npm run lint` — Run ESLint.
-- `npm test` — Run Vitest tests.
-- `npm run build` — Run TypeScript validation and the Vite production build.
-
-### Backend
-
-From the repository root:
+**Backend** (from the repository root):
 
 ```bash
 cd backend
@@ -449,15 +501,54 @@ go test ./...
 go build ./...
 ```
 
-These commands download dependencies, check for common Go issues, run tests, and compile the backend.
+- `go vet` — static analysis
+- `go test ./...` — Go unit tests
+- `go build ./...` — compilation check
 
-The team previously reported testing backend operations for authentication, items, variants, and inventory instances during beta preparation. The C1b/C1c inventory endpoints were also reported to have passed 13 scenarios in Apidog.
+### Adding a Frontend Test
 
-Those results are historical testing records and should not be treated as proof that every new frontend workflow has been verified against the latest database state.
+Create a `.test.ts` or `.test.tsx` file alongside the code being tested. Tests are discovered automatically by Vitest.
+
+Example — `frontend/src/services/variants.test.ts`:
+
+```ts
+import { test, expect } from "vitest";
+import { checkServingRule } from "./variants";
+
+test("validates serving sizes", () => {
+  expect(checkServingRule("divisible", 100, 50)).toBe("");
+  expect(checkServingRule("divisible", 100, 150)).not.toBe("");
+});
+```
+
+Run locally with `npm test` from the `frontend` directory. Tests also run automatically in CI.
+
+### Adding a Backend Test
+
+Create a `_test.go` file in the same package as the code under test. Use Go's standard `testing.T` convention.
+
+Example — `backend/internal/auth/auth_test.go`:
+
+```go
+package auth
+
+import "testing"
+
+func TestInvalidTokens(t *testing.T) {
+    _, err := ParseToken([]byte("test-secret"), "invalid-token")
+    if err == nil {
+        t.Fatal("expected invalid token to be rejected")
+    }
+}
+```
+
+Run locally with `go test ./...` from the `backend` directory. Tests also run automatically in CI.
 
 ## Continuous Integration
 
 EatMe uses GitHub Actions for continuous integration.
+
+View the [CI build history on GitHub Actions](https://github.com/erenlin/EatMe/actions) to see workflow runs and their results.
 
 The workflow is defined in:
 
@@ -528,11 +619,9 @@ A useful bug report should include:
 
 ## Known Limitations
 
-EatMe is still in development, and several planned features are not yet available as complete user-facing workflows.
+Several planned features are not yet available as complete user-facing workflows.
 
 - **Public deployment:** A publicly accessible production website is not currently documented.
-- **Shared inventory:** The frontend supports creating and revoking sharing permissions, but the current Groceries screen does not request or display another user's shared inventory.
-- **Barcode scanning:** Automatic grocery entry using barcodes is not currently implemented as a user-facing workflow.
 - **Photo identification:** Automatic identification of groceries from photos is not currently available through the interface.
 - **Expiration notifications:** The app displays expiration information, but automated expiration reminders are not currently implemented.
 - **Shelf-life estimates:** The new-food form uses general starting values rather than food-specific shelf-life recommendations. Users should review and adjust them.

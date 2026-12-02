@@ -6,7 +6,7 @@ import ConfirmButton from "./ConfirmButton";
 import FoodPicker from "./FoodPicker";
 import { matchFoods } from "../utils/foodSearch";
 import type { Food } from "../services/foods";
-import { clampUseGrams, defaultUseGrams, sliderRange } from "../utils/useAmount";
+import { canChooseAmount, clampUseGrams, defaultUseGrams, sliderRange } from "../utils/useAmount";
 
 describe("use amount", () => {
   const oranges = { grams_remaining: 520, unit_weight_grams: 130, serving_grams: 130 };
@@ -19,6 +19,12 @@ describe("use amount", () => {
     const halfApple = { grams_remaining: 90, unit_weight_grams: 180, serving_grams: 180 };
     expect(sliderRange(halfApple)).toEqual({ min: 1, max: 90, step: 1 });
     expect(clampUseGrams(defaultUseGrams(halfApple), halfApple)).toBe(90); // never more than is left
+  });
+
+  test("one unit left means there is nothing to choose", () => {
+    const oneOrange = { grams_remaining: 130, unit_weight_grams: 130, serving_grams: 130 };
+    expect(canChooseAmount(oneOrange)).toBe(false);
+    expect(canChooseAmount(oranges)).toBe(true);
   });
 
   test("starts at one serving and stays inside the range", () => {
