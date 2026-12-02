@@ -1,5 +1,3 @@
-Integration test
- · GO
 package api_test
  
 import (
