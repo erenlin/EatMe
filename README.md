@@ -548,6 +548,8 @@ Run locally with `go test ./...` from the `backend` directory. Tests also run au
 
 EatMe uses GitHub Actions for continuous integration.
 
+View the [CI build history on GitHub Actions](https://github.com/erenlin/EatMe/actions) to see workflow runs and their results.
+
 The workflow is defined in:
 
 ```text
