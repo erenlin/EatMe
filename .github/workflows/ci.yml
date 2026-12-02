@@ -70,6 +70,12 @@ jobs:
           run database/schema/02_indexes.sql
           run database/schema/04_triggers.sql
 
+          # Same as init-local-db.sh: make kitchen the default schema for every new connection.
+          # Some function files (and unqualified table names inside functions) rely on it,
+          # and the Go tests connect as this role too.
+          psql -X -v ON_ERROR_STOP=1 \
+            -c "ALTER ROLE postgres IN DATABASE eatme_test SET search_path = kitchen, public;"
+
           # Logging first, because every function calls it.
           run database/functions/0_fn_logging/00_fn_logs.sql
 
